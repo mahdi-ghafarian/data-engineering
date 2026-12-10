@@ -7,24 +7,20 @@
     <DSP>Microsoft.Data.Tools.Schema.Sql.SqlDwUnifiedDatabaseSchemaProvider</DSP>
     <ModelCollation>1033, CI</ModelCollation>
   </PropertyGroup>
+  
   <ItemGroup>
-    <Folder Include="dbo" />
-    <Folder Include="scripts" />
-    <Folder Include="scripts\post-deployment" />
-    <Folder Include="scripts\pre-deployment" />
-    <Folder Include="util" />
-    <Folder Include="util\StoredProcedures" />
+    <PostDeploy Include="_scripts\post-deployment\PostDeployment.sql" />
   </ItemGroup>
   <ItemGroup>
-    <PostDeploy Include="scripts\post-deployment\PostDeployment.sql" />
+    <PreDeploy Include="_scripts\pre-deployment\PreDeployment.sql" />
   </ItemGroup>
+  
   <ItemGroup>
-    <PreDeploy Include="scripts\pre-deployment\PreDeployment.sql" />
+    <Build Remove="_scripts\**\*.sql" />
   </ItemGroup>
-  <ItemGroup>
-    <Build Remove="scripts\post-deployment\**\*.sql" />
-  </ItemGroup>
+  
   <Target Name="BeforeBuild">
     <Delete Files="$(BaseIntermediateOutputPath)\project.assets.json" />
   </Target>
+
 </Project>

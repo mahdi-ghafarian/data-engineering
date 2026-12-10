@@ -531,4 +531,3 @@ INNER JOIN action_plan_lifecycle AS p
     ON p.client_id = i.client_id
    AND p.action_plan_sequence = i.action_plan_sequence;
 GO
-
