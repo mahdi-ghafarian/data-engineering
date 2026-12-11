@@ -1,4 +1,4 @@
-CREATE OR ALTER VIEW int.intervention_prism
+CREATE OR ALTER VIEW int.action_plan_def_prism_view
 AS
 
 /*==============================================================================
