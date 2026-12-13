@@ -1,0 +1,32 @@
+INSERT INTO ref.code_map
+(
+    source_system,
+    source_table,
+    source_column,
+    source_code,
+    source_label,
+    almp_element,
+    almp_code,
+    almp_label,
+    almp_program_type,
+    almp_schema_version,
+    effective_from,
+    effective_to,
+    is_active
+)
+VALUES
+(
+    'PRISM',
+    'ict_actionplan',
+    'ict_responseoutcome',
+    '802500000',
+    'Employed - Full Time',
+    'actionPlanResultCode',
+    '2',
+    'Employed',
+    'BOTH',
+    '1.5',
+    '2026-04-15',
+    NULL,
+    1
+);
