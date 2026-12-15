@@ -6,7 +6,7 @@ AS
         Produce one ALMP-aligned Action Plan per synthetic PRISM Action Plan.
 
     SOURCE
-        int.action_plan_def_prism
+        int.action_plan_prism_def
 
     RESULT PRECEDENCE
         1. Latest intervention response outcome
@@ -22,7 +22,7 @@ AS
     NOTE
         Code 8 is not inferred from entering another program; unresolved outcomes stay NULL.
         Other mandatory ALMP fields remain NULL pending source mappings.
-        Dependency: deploy V13 definition view with the name int.action_plan_def_prism.
+        Dependency: deploy V13 definition view with the name int.action_plan_prism_def.
         Action-plan result precedence remains provisional pending business approval.
 ==============================================================================*/
 
@@ -54,7 +54,7 @@ WITH latest_intervention AS
                 d.intervention_guid DESC
         ) AS rn
 
-    FROM int.action_plan_def_prism AS d
+    FROM int.action_plan_prism_def AS d
 ),
 
 /*==============================================================================
@@ -64,6 +64,7 @@ WITH latest_intervention AS
 source_results AS
 (
     SELECT
+
         l.*,
         l.intervention_response_outcome_code AS response_outcome_code,
         l.intervention_closure_reason_code AS closure_reason_code
@@ -75,6 +76,10 @@ source_results AS
     Map PRISM response outcomes to ALMP result codes.
 
     Source: ict_responseoutcome
+
+	ALMP: 1 = Unemployed (available), 2 = Employed, 3 = Self-Employed, 
+    4 = Returned to school, 5 = Unspecified, 6 = Not in labour force, 
+    7 = Work-sharing, 8 = Starting new action plan
 ==============================================================================*/
 
 response_mapping AS
@@ -90,9 +95,9 @@ response_mapping AS
             WHEN 802500003 THEN 3  -- Started a new business
             WHEN 802500004 THEN 2  -- Returned to seasonal job
             WHEN 802500005 THEN 4  -- Enrolled in school
-            WHEN 802500006 THEN NULL  -- Alternative employment program
-            WHEN 802500007 THEN NULL  -- Training for new business
-            WHEN 802500008 THEN NULL  -- New training program/service
+            WHEN 802500006 THEN 5  -- Alternative employment program
+            WHEN 802500007 THEN 5  -- Training for new business
+            WHEN 802500008 THEN 5  -- New training program/service
             WHEN 802500009 THEN 1  -- Unemployed, available
             WHEN 802500010 THEN 6  -- Not in labour force
             WHEN 802500011 THEN 5  -- Disengaged
@@ -109,6 +114,10 @@ response_mapping AS
     Map PRISM closure reasons to ALMP result codes.
 
     Source: ict_closurereason
+	
+    ALMP: 1 = Unemployed (available), 2 = Employed, 3 = Self-Employed, 
+    4 = Returned to school, 5 = Unspecified, 6 = Not in labour force, 
+    7 = Work-sharing, 8 = Starting new action plan
 ==============================================================================*/
 
 closure_mapping AS
@@ -121,22 +130,22 @@ closure_mapping AS
             WHEN 802500000 THEN 2  -- Returning to seasonal job
             WHEN 802500001 THEN 2  -- Employed
             WHEN 802500002 THEN 4  -- Enrolled in school
-            WHEN 802500003 THEN NULL -- Alternative program is not new Action Plan
-            WHEN 802500004 THEN NULL -- Not proof of labour force exit
-            WHEN 802500005 THEN NULL -- Not proof of labour force exit
+            WHEN 802500003 THEN 5 -- Enrolled in alternative employment program: Alternative program is not new Action Plan
+            WHEN 802500004 THEN 5 -- Family responsibilities: Not proof of labour force exit
+            WHEN 802500005 THEN 5 -- Health reasons: Not proof of labour force exit
             WHEN 802500006 THEN 5  -- Moving out of catchment
             WHEN 802500007 THEN 5  -- Moving out of province
             WHEN 802500008 THEN 5  -- No access to services
-            WHEN 802500009 THEN NULL -- Job ready does not establish unemployment
-            WHEN 802500010 THEN NULL -- Not proof of labour force exit
+            WHEN 802500009 THEN 5 -- Job ready: does not establish unemployment
+            WHEN 802500010 THEN 5 -- Personal reasons: Not proof of labour force exit
             WHEN 802500011 THEN 5  -- Unable to contact
             WHEN 802500012 THEN 3  -- Starting a new business
             WHEN 802500013 THEN 5  -- Disengaged
-            WHEN 802500014 THEN NULL -- Training is not new Action Plan
+            WHEN 802500014 THEN 5 -- Training for new business: Training is not new Action Plan
             WHEN 802500015 THEN 5  -- Other
             WHEN 802500016 THEN 5  -- Unknown
             WHEN 802500017 THEN 5  -- CRG - Ineligible
-            WHEN 802500018 THEN 5  -- No evidence of progress
+            WHEN 802500018 THEN 5  -- Attending appointments, but no evidence of Action Plan progress (MSS-only):No evidence of progress
             WHEN 802500019 THEN 5  -- CRG - Reimbursed
 
             ELSE NULL
@@ -180,19 +189,8 @@ resolved_results AS
 
 SELECT
 
-    /* Source identity */
-
-    CAST('PRISM' AS varchar(50))
-        AS source_system,
-
-    CAST(r.client_id AS varchar(100))
-        AS client_id,
-
-    CAST(r.action_plan_id AS varchar(120))
-        AS action_plan_id,
-
-    CAST(r.action_plan_sequence AS bigint)
-        AS action_plan_sequence,
+    CAST('PRISM' AS varchar(50)) AS source_system,
+    CAST(r.client_id AS varchar(100)) AS client_id,
 
     /* Business Action Plan ID:
        Avoid silently truncating IDs longer than 30 characters. */
@@ -233,7 +231,7 @@ SELECT
         AS actionPlanPreviousMultipleEmployment,
 
     CAST(NULL AS varchar(100))
-        AS actionPlanEmployerName,
+        AS actionPlanPreviousEmployerName,
 
     CAST(NULL AS varchar(5))
         AS actionPlanPreviousEmploymentNOC,
@@ -250,10 +248,10 @@ SELECT
     CAST(NULL AS date)
         AS actionPlanPreviousEmploymentDate,
 
-    CAST(NULL AS decimal(18,2))
+    CAST(NULL AS varchar(6))
         AS actionPlanPreviousEmploymentPayRate,
 
-    CAST(NULL AS decimal(5,1))
+    CAST(NULL AS varchar(4))
         AS actionPlanPreviousEmploymentHours,
 
     CAST(NULL AS int) AS actionPlanPreviousEmploymentScheduleType,
@@ -296,36 +294,9 @@ SELECT
         ELSE NULL
     END AS actionPlanResultDate,
 
-    /* System comment */
+    /* ALMP system comment */
 
     CAST(NULL AS varchar(100))
-        AS sysComment,
-
-    /* Technical / validation fields */
-
-    CAST(r.action_plan_status AS varchar(20))
-        AS action_plan_status,
-
-    CAST(r.intervention_sequence AS bigint)
-        AS latest_intervention_sequence,
-
-    CAST(r.intervention_type AS varchar(100))
-        AS latest_intervention_type,
-
-    CAST(r.intervention_guid AS varchar(100))
-        AS latest_intervention_guid,
-
-    CAST(r.response_outcome_code AS int)
-        AS latest_response_outcome_code,
-
-    CAST(r.closure_reason_code AS int)
-        AS latest_closure_reason_code,
-
-    CAST(r.result_source AS varchar(30))
-        AS result_source,
-
-    CAST(r.effective_intervention_end_date AS date)
-        AS latest_effective_intervention_end_date
-
+        AS sysComment
 FROM resolved_results AS r;
 GO

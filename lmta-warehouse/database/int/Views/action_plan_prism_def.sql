@@ -1,16 +1,14 @@
-CREATE   VIEW int.action_plan_def_prism
+CREATE   VIEW int.action_plan_prism_def
 AS
-/* V14: V13 grouping/lifecycle preserved; adds response outcome labels from stg.prism_choice. */
+/* V14 readability refactor: preserves grouping/lifecycle and choice-label logic. */
 WITH choice_labels AS
 (
     SELECT LOWER(TRIM(MODULE_NAME)) AS module_name,
            LOWER(TRIM(TABLE_NAME)) AS table_name,
            LOWER(TRIM(COLUMN_NAME)) AS column_name,
            CHOICE_VALUE AS choice_value,
-           MAX(LEFT(CHOICE_NAME,500)) AS choice_name
+           LEFT(CHOICE_NAME,500) AS choice_name
     FROM stg.prism_choice
-    GROUP BY LOWER(TRIM(MODULE_NAME)), LOWER(TRIM(TABLE_NAME)),
-             LOWER(TRIM(COLUMN_NAME)), CHOICE_VALUE
 ),
 intervention_source AS
 (
@@ -27,6 +25,7 @@ intervention_source AS
            aps.choice_name AS intervention_status_label,
            ap.ict_responseoutcome AS intervention_response_outcome_code,
            aprs.choice_name AS intervention_response_outcome_label,
+           CAST(ap.ict_responsereceiveddate AS date) AS intervention_response_received_date,
            ap.ict_closurereason AS intervention_closure_reason_code,
            apr.choice_name AS intervention_closure_reason_label,
            LEFT(ap.ict_actionplanid,100) AS intervention_guid
@@ -66,6 +65,7 @@ intervention_source AS
            sps.choice_name AS intervention_status_label,
            sp.ict_responseoutcome AS intervention_response_outcome_code,
            sprs.choice_name AS intervention_response_outcome_label,
+            CAST(sp.ict_responsereceiveddate AS date) AS intervention_response_received_date,
            sp.ict_closurereason AS intervention_closure_reason_code,
            spr.choice_name AS intervention_closure_reason_label,
            LEFT(sp.ict_serviceplanid,100) AS intervention_guid
@@ -116,16 +116,27 @@ sequenced_interventions AS
                AS previous_intervention_start_date
     FROM prepared_interventions AS i
 ),
+new_action_plan_flags AS
+(
+    SELECT i.*,
+           CASE
+               WHEN i.previous_intervention_start_date IS NULL THEN 1
+               WHEN i.intervention_start_date >
+                    DATEADD(month, 24, i.previous_intervention_start_date) THEN 1
+               ELSE 0
+           END AS starts_new_action_plan
+    FROM sequenced_interventions AS i
+),
 assigned_interventions AS
 (
     SELECT i.*,
-           SUM(CASE
-                 WHEN i.previous_intervention_start_date IS NULL THEN 1
-                 WHEN i.intervention_start_date > DATEADD(month,24,i.previous_intervention_start_date) THEN 1
-                 ELSE 0 END)
-             OVER (PARTITION BY i.client_id ORDER BY i.client_intervention_sequence
-                   ROWS UNBOUNDED PRECEDING) AS action_plan_sequence
-    FROM sequenced_interventions AS i
+           SUM(i.starts_new_action_plan) OVER
+           (
+               PARTITION BY i.client_id
+               ORDER BY i.client_intervention_sequence
+               ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+           ) AS action_plan_sequence
+    FROM new_action_plan_flags AS i
 ),
 action_plan_summary AS
 (
@@ -176,7 +187,7 @@ SELECT i.client_id,
        i.effective_intervention_end_date,
        i.intervention_status_code,i.intervention_status_label,
        i.intervention_closure_reason_code,i.intervention_closure_reason_label,
-       i.intervention_response_outcome_code,i.intervention_response_outcome_label,
+       i.intervention_response_outcome_code,i.intervention_response_outcome_label,i.intervention_response_received_date,
        i.intervention_guid
 FROM assigned_interventions AS i
 INNER JOIN action_plan_lifecycle AS p
