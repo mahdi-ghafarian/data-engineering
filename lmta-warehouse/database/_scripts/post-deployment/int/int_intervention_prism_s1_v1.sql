@@ -1,6 +1,10 @@
-CREATE OR ALTER VIEW int.action_plan_def_prism
+CREATE OR ALTER VIEW int.intervention_prism_s1
 AS
-/* V14: V13 grouping/lifecycle preserved; adds response outcome labels from stg.prism_choice. */
+/* Intervention-only PRISM source view.
+   Retains the existing Client Action Plan and Contract Service Plan source
+   transformations and choice labels. Dates are passed through unchanged.
+   No synthetic Action Plan grouping, identifiers, or lifecycle fields.
+*/
 WITH choice_labels AS
 (
     SELECT LOWER(TRIM(MODULE_NAME)) AS module_name,
@@ -28,7 +32,9 @@ intervention_source AS
            CAST(ap.ict_responsereceiveddate AS date) AS intervention_response_received_date,
            ap.ict_closurereason AS intervention_closure_reason_code,
            apr.choice_name AS intervention_closure_reason_label,
-           LEFT(ap.ict_actionplanid,100) AS intervention_guid
+           LEFT(ap.ict_actionplanid,100) AS intervention_guid,
+           CAST(ap.createdon AS date) AS intervention_created_date,
+           CAST(ap.modifiedon AS date) AS intervention_modified_date
     FROM stg.prism_clt_ict_actionplan AS ap
     INNER JOIN stg.prism_clt_contact AS c ON c.contactid = ap.ict_client
     LEFT JOIN choice_labels AS aps
@@ -68,7 +74,9 @@ intervention_source AS
             CAST(sp.ict_responsereceiveddate AS date) AS intervention_response_received_date,
            sp.ict_closurereason AS intervention_closure_reason_code,
            spr.choice_name AS intervention_closure_reason_label,
-           LEFT(sp.ict_serviceplanid,100) AS intervention_guid
+           LEFT(sp.ict_serviceplanid,100) AS intervention_guid,
+           CAST(sp.createdon AS date) AS intervention_created_date,
+           CAST(sp.modifiedon AS date) AS intervention_modified_date
     FROM stg.prism_ctr_ict_serviceplan AS sp
     INNER JOIN stg.prism_ctr_ict_client AS cc ON cc.ict_clientid=sp.ict_client
     LEFT JOIN stg.prism_ctr_pcm_contract AS ct ON ct.pcm_contractid=sp.ict_contractid
@@ -89,95 +97,25 @@ intervention_source AS
       AND cc.statecode=0
       AND sp.ict_serviceplanid IS NOT NULL
       AND sp.ict_startdate IS NOT NULL
-),
-prepared_interventions AS
-(
-    SELECT i.*,
-           CASE
-             WHEN i.intervention_end_date >= i.intervention_start_date
-              AND i.intervention_end_date <= DATEADD(month,24,i.intervention_start_date)
-               THEN i.intervention_end_date
-             WHEN i.intervention_end_date > DATEADD(month,24,i.intervention_start_date)
-               THEN DATEADD(month,24,i.intervention_start_date)
-             WHEN DATEADD(month,24,i.intervention_start_date) <= CAST(GETDATE() AS date)
-               THEN DATEADD(month,24,i.intervention_start_date)
-             ELSE NULL
-           END AS effective_intervention_end_date
-    FROM intervention_source AS i
-),
-sequenced_interventions AS
-(
-    SELECT i.*,
-           ROW_NUMBER() OVER
-             (PARTITION BY i.client_id ORDER BY i.intervention_start_date,i.intervention_type)
-               AS client_intervention_sequence,
-           LAG(i.intervention_start_date) OVER
-             (PARTITION BY i.client_id ORDER BY i.intervention_start_date,i.intervention_type)
-               AS previous_intervention_start_date
-    FROM prepared_interventions AS i
-),
-assigned_interventions AS
-(
-    SELECT i.*,
-           SUM(CASE
-                 WHEN i.previous_intervention_start_date IS NULL THEN 1
-                 WHEN i.intervention_start_date > DATEADD(month,24,i.previous_intervention_start_date) THEN 1
-                 ELSE 0 END)
-             OVER (PARTITION BY i.client_id ORDER BY i.client_intervention_sequence
-                   ROWS UNBOUNDED PRECEDING) AS action_plan_sequence
-    FROM sequenced_interventions AS i
-),
-action_plan_summary AS
-(
-    SELECT client_id,action_plan_sequence,
-           MIN(intervention_start_date) AS action_plan_start_date,
-           MAX(intervention_start_date) AS latest_intervention_start_date,
-           DATEADD(month,24,MAX(intervention_start_date)) AS normal_action_plan_end_date
-    FROM assigned_interventions
-    GROUP BY client_id,action_plan_sequence
-),
-action_plan_boundaries AS
-(
-    SELECT p.*,
-           LEAD(p.action_plan_start_date) OVER
-             (PARTITION BY p.client_id ORDER BY p.action_plan_sequence)
-               AS next_action_plan_start_date
-    FROM action_plan_summary AS p
-),
-action_plan_lifecycle AS
-(
-    SELECT p.*,
-           CASE WHEN p.next_action_plan_start_date IS NOT NULL
-                  AND p.next_action_plan_start_date < p.normal_action_plan_end_date
-                THEN p.next_action_plan_start_date
-                ELSE p.normal_action_plan_end_date
-           END AS effective_action_plan_end_date
-    FROM action_plan_boundaries AS p
 )
-SELECT i.client_id,
-       CAST(CONCAT(TRIM(i.client_id),'-',CAST(i.action_plan_sequence AS varchar(10))) AS varchar(120))
-           AS action_plan_id,
-       i.action_plan_sequence,
-       p.action_plan_start_date,
-       CASE WHEN CAST(GETDATE() AS date)>=p.effective_action_plan_end_date
-            THEN p.effective_action_plan_end_date ELSE NULL END AS action_plan_end_date,
-       CASE WHEN p.action_plan_start_date>CAST(GETDATE() AS date)
-              THEN CAST('Future' AS varchar(20))
-            WHEN CAST(GETDATE() AS date)>=p.effective_action_plan_end_date
-              THEN CAST('Closed' AS varchar(20))
-            ELSE CAST('Open' AS varchar(20)) END AS action_plan_status,
-       ROW_NUMBER() OVER
-         (PARTITION BY i.client_id,i.action_plan_sequence
-          ORDER BY i.intervention_start_date,i.intervention_type,i.intervention_guid)
-           AS intervention_sequence,
-       i.intervention_type,i.intervention_id,i.intervention_title,
-       i.subprogram,i.contract_number,i.contract,
-       i.intervention_start_date,i.intervention_end_date,
-       i.effective_intervention_end_date,
-       i.intervention_status_code,i.intervention_status_label,
-       i.intervention_closure_reason_code,i.intervention_closure_reason_label,
-       i.intervention_response_outcome_code,i.intervention_response_outcome_label,i.intervention_response_received_date,
-       i.intervention_guid
-FROM assigned_interventions AS i
-INNER JOIN action_plan_lifecycle AS p
-  ON p.client_id=i.client_id AND p.action_plan_sequence=i.action_plan_sequence;
+SELECT
+    i.client_id,
+    i.intervention_type,
+    i.intervention_guid,
+    i.intervention_id,
+    i.intervention_title,
+    i.contract_number,
+    i.contract,
+    i.subprogram,
+    i.intervention_start_date,
+    i.intervention_end_date,
+    i.intervention_status_code,
+    i.intervention_status_label,
+    i.intervention_closure_reason_code,
+    i.intervention_closure_reason_label,
+    i.intervention_response_outcome_code,
+    i.intervention_response_outcome_label,
+    i.intervention_response_received_date,
+    i.intervention_created_date,
+    i.intervention_modified_date
+FROM intervention_source AS i;
