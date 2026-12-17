@@ -1,3 +1,8 @@
+/*
+    Desscription: This view has the AMPL required fields but codes
+    are from PRISM
+*/
+
 CREATE OR ALTER VIEW int.client_prism_s1
 AS
 SELECT
