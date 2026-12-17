@@ -63,11 +63,11 @@ SELECT
       WHEN c.intervention_type = 'ict_actionplan'
        AND c.intervention_id LIKE 'ICT-ACP-[0-9][0-9][0-9][0-9][0-9][0-9]'
        AND LEN(c.intervention_id) = 14
-        THEN '12307890' + RIGHT(c.intervention_id,6)
+        THEN 'PRISM-' + c.intervention_id
       WHEN c.intervention_type = 'ict_serviceplan'
        AND c.intervention_id LIKE 'ICT-CSP-[0-9][0-9][0-9][0-9][0-9][0-9]'
        AND LEN(c.intervention_id) = 14
-        THEN '12309870' + RIGHT(c.intervention_id,6)
+        THEN 'PRISM-' + c.intervention_id
       ELSE NULL END AS varchar(30)) AS interventionID,
     CAST(c.mapped_intervention_code AS varchar(3)) AS interventionCode,
     CAST(CASE
