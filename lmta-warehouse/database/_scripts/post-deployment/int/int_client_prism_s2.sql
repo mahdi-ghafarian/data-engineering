@@ -1,4 +1,4 @@
-CREATE OR ALTER VIEW int.client_prism
+CREATE OR ALTER VIEW int.client_prism_s2
 AS
 SELECT
     CAST('PRISM' AS varchar(50))                        AS source_system,
