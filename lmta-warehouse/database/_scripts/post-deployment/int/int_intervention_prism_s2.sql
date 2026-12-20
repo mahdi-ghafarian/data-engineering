@@ -23,23 +23,23 @@ classified AS
              WHEN s.contract_number = 'CSA-25-00003502' THEN '114'
              WHEN s.service_provider_name IN
                   ('Saskatoon Trades and Skills Centre Inc.', 'Regina Trades and Skills Centre Inc.') THEN '215'
-             WHEN s.contract_type_name = 'Workforce Development' AND s.subprogram = 'Tariff Support' THEN '221'
+             WHEN s.contract_type_name = 'Workforce Development' AND s.subprogram_name = 'Tariff Support' THEN '221'
              WHEN s.contract_type_name = 'Employability Assistance for Persons with Disabilities'
-              AND s.subprogram = 'Employability Assistance for Persons with Disabilities' THEN '111'
-             WHEN s.contract_type_name = 'Newcomer Settlement' AND s.subprogram = 'Newcomer Employability Supports' THEN '111'
-             WHEN s.contract_type_name = 'Workforce Development' AND s.subprogram IN ('CES ECB','CES TIOW') THEN '111'
+              AND s.subprogram_name = 'Employability Assistance for Persons with Disabilities' THEN '111'
+             WHEN s.contract_type_name = 'Newcomer Settlement' AND s.subprogram_name = 'Newcomer Employability Supports' THEN '111'
+             WHEN s.contract_type_name = 'Workforce Development' AND s.subprogram_name IN ('CES ECB','CES TIOW') THEN '111'
              WHEN s.contract_type_name = 'Newcomer Settlement'
-              AND s.subprogram IN ('Conversation Circles','English for Employment','Language Programs','Stage 1 and 2 English') THEN '213'
+              AND s.subprogram_name IN ('Conversation Circles','English for Employment','Language Programs','Stage 1 and 2 English') THEN '213'
              WHEN s.contract_type_name = 'Newcomer Settlement'
-              AND s.subprogram IN ('FQR Federal Projects','FQR Provincial Projects') THEN '114'
-             WHEN s.contract_type_name = 'Workforce Development' AND s.subprogram = 'CES TVP' THEN '114'
+              AND s.subprogram_name IN ('FQR Federal Projects','FQR Provincial Projects') THEN '114'
+             WHEN s.contract_type_name = 'Workforce Development' AND s.subprogram_name = 'CES TVP' THEN '114'
              WHEN s.contract_type_name = 'Newcomer Settlement'
-              AND s.subprogram IN ('Gateway and Settlement Supports','Settlement Advisor') THEN '112'
-             WHEN s.contract_type_name = 'Workforce Development' AND s.subprogram = 'Career and Employment Services' THEN '112'
-             WHEN s.contract_type_name = 'Workforce Development' AND s.subprogram = 'RPEP' THEN '222'
-             WHEN s.contract_type_name = 'Workforce Development' AND s.subprogram = 'Self-Employment' THEN '223'
-             WHEN s.contract_type_name = 'Workforce Development' AND s.subprogram = 'CES CRG' THEN '112'
-             WHEN s.contract_type_name = 'Newcomer Settlement' AND s.subprogram = 'Credential Recognition Grant' THEN '112'
+              AND s.subprogram_name IN ('Gateway and Settlement Supports','Settlement Advisor') THEN '112'
+             WHEN s.contract_type_name = 'Workforce Development' AND s.subprogram_name = 'Career and Employment Services' THEN '112'
+             WHEN s.contract_type_name = 'Workforce Development' AND s.subprogram_name = 'RPEP' THEN '222'
+             WHEN s.contract_type_name = 'Workforce Development' AND s.subprogram_name = 'Self-Employment' THEN '223'
+             WHEN s.contract_type_name = 'Workforce Development' AND s.subprogram_name = 'CES CRG' THEN '112'
+             WHEN s.contract_type_name = 'Newcomer Settlement' AND s.subprogram_name = 'Credential Recognition Grant' THEN '112'
              ELSE NULL
            END AS mapped_intervention_code,
            CASE
@@ -72,9 +72,9 @@ SELECT
     CAST(c.mapped_intervention_code AS varchar(3)) AS interventionCode,
     CAST(CASE
       WHEN c.intervention_type = 'ict_actionplan' THEN 'Job Search and Career Planning'
-      WHEN c.contract_type_name IS NOT NULL AND c.subprogram IS NOT NULL
-        THEN CASE WHEN c.contract_type_name = c.subprogram THEN c.contract_type_name
-                  ELSE c.contract_type_name + ' - ' + c.subprogram END
+      WHEN c.contract_type_name IS NOT NULL AND c.subprogram_name IS NOT NULL
+        THEN CASE WHEN c.contract_type_name = c.subprogram_name THEN c.contract_type_name
+                  ELSE c.contract_type_name + ' - ' + c.subprogram_name END
       ELSE NULL END AS varchar(150)) AS interventionTitle,
     CAST(c.intervention_start_date AS date) AS interventionStartDate,
     CAST(c.valid_end_date AS date) AS interventionEndDate,
@@ -95,7 +95,7 @@ SELECT
     CAST(CASE
       WHEN c.mapped_intervention_code = '213'
        AND c.contract_type_name = 'Newcomer Settlement'
-       AND c.subprogram IN ('Conversation Circles','English for Employment','Language Programs','Stage 1 and 2 English')
+       AND c.subprogram_name IN ('Conversation Circles','English for Employment','Language Programs','Stage 1 and 2 English')
        THEN CASE WHEN c.intervention_status_code = 802500001 THEN 1
                  WHEN c.intervention_status_code IN (802500000,802500002,802500003) THEN 2
                  ELSE NULL END
@@ -103,13 +103,13 @@ SELECT
     CAST(8 AS int) AS interventionCredential,
     CAST(NULL AS varchar(100)) AS sysComment,
     c.contract_number,
-    c.contract,
+    c.contract_title,
     c.contract_type_guid,
     c.contract_type_name,
     c.service_provider_guid,
     c.service_provider_name,
     c.subprogram_guid,
-    c.subprogram,
+    c.subprogram_name,
     c.intervention_status_code,
     c.intervention_status_label,
     c.intervention_closure_reason_code,
