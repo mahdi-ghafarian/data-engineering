@@ -90,7 +90,7 @@ classified AS
              WHEN s.contract_number IN  ('CSA-25-00003502') THEN '114'
              WHEN s.contract_number IN ('CSA-25-00003659', 'CSA-25-00003660') THEN '215'
 
-             -- Step 3. Provider override: supersedes general program mapping.
+             -- Step 3. Provider override: supersedes general program mapping (OTHER categories).
              WHEN s.service_provider_name IN
                   ('Saskatoon Trades and Skills Centre Inc.', 'Regina Trades and Skills Centre Inc.') THEN '215'
 
