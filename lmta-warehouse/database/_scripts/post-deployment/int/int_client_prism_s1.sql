@@ -1,6 +1,24 @@
 /*
-    Desscription: This view has the AMPL required fields but codes
-    are from PRISM
+    View: int.client_prism_s1
+
+    Description:
+        This view has the ALMP required fields, but codes are from PRISM.
+        All client selection criteria are applied here.
+
+    Purpose:
+        Extract and prepare PRISM client records for ALMP reporting.
+
+    Responsibilities:
+        - Select eligible, active PRISM clients.
+        - Exclude records with missing client IDs.
+        - Validate SIN format and Luhn checksum.
+        - Exclude records with missing or invalid SINs.
+        - Extract and format client information.
+        - Preserve PRISM codes and their descriptive labels.
+
+    Note:
+        All client record selection criteria are applied in this view.
+        ALMP code mappings and length limits are handled in S2.
 */
 
 CREATE OR ALTER VIEW int.client_prism_s1
@@ -9,12 +27,12 @@ SELECT
     CAST('PRISM' AS varchar(50)) AS source_system,
 
     -- Client identification
-    LEFT(c.ict_clientid, 30) AS clientID,
-    LEFT(c.ict_sin, 9) AS socialInsuranceNumber,
-    LEFT(c.lastname, 100) AS lastName,
-    LEFT(c.firstname, 100) AS firstName,
+    c.ict_clientid AS clientID,
+    sin_check.sin AS socialInsuranceNumber,
+    c.lastname AS lastName,
+    c.firstname AS firstName,
     CAST(c.ict_dateofbirth AS date) AS dateOfBirth,
-    LEFT(c.emailaddress1, 254) AS emailAddress,
+    c.emailaddress1 AS emailAddress,
 
     -- Gender
     c.gendercode AS gender_code,
@@ -43,32 +61,50 @@ SELECT
     c.ict_citizenshipimmigrationstatus AS immigrant_code,
     immigrant.CHOICE_NAME AS immigrant_label,
 
-    LEFT(c.ict_yearofpermanentresidency, 4) AS immigrationYear,
+    c.ict_yearofpermanentresidency AS immigrationYear,
 
     -- Visible minority
     c.ict_visibleminority AS visibleMinority_code,
     minority.CHOICE_NAME AS visibleMinority_label,
 
     -- Address
-    LEFT(c.address1_line1, 150) AS streetAddress,
-    LEFT(c.address1_city, 100) AS municipality,
-    LEFT(c.address1_stateorprovince, 100) AS province,
-    LEFT(c.address1_postalcode, 10) AS postalZIPCode,
+    c.address1_line1 AS streetAddress,
+    c.address1_city AS municipality,
+    c.address1_stateorprovince AS province,
+    c.address1_postalcode AS postalZIPCode,
 
     -- Contact information
-    LEFT(
-        COALESCE(
+    COALESCE(
             NULLIF(TRIM(c.mobilephone), ''),
             NULLIF(TRIM(c.telephone2), ''),
             NULLIF(TRIM(c.telephone1), '')
-        ),
-        30
     ) AS contactPhoneNumber,
 
     CAST(NULL AS varchar(100)) AS addressSysComment,
     CAST(NULL AS varchar(100)) AS sysComment
 
 FROM stg.prism_clt_contact AS c
+CROSS APPLY (VALUES (TRIM(c.ict_sin))) AS sin_check(sin)
+CROSS APPLY (
+    SELECT SUM(
+        CASE WHEN digits.position % 2 = 0
+             THEN (digits.digit * 2) / 10 + (digits.digit * 2) % 10
+             ELSE digits.digit
+        END
+    ) AS checksum
+    FROM (VALUES
+        (1, TRY_CONVERT(int, SUBSTRING(sin_check.sin, 1, 1))),
+        (2, TRY_CONVERT(int, SUBSTRING(sin_check.sin, 2, 1))),
+        (3, TRY_CONVERT(int, SUBSTRING(sin_check.sin, 3, 1))),
+        (4, TRY_CONVERT(int, SUBSTRING(sin_check.sin, 4, 1))),
+        (5, TRY_CONVERT(int, SUBSTRING(sin_check.sin, 5, 1))),
+        (6, TRY_CONVERT(int, SUBSTRING(sin_check.sin, 6, 1))),
+        (7, TRY_CONVERT(int, SUBSTRING(sin_check.sin, 7, 1))),
+        (8, TRY_CONVERT(int, SUBSTRING(sin_check.sin, 8, 1))),
+        (9, TRY_CONVERT(int, SUBSTRING(sin_check.sin, 9, 1)))
+    ) AS digits(position, digit)
+) AS sin_validation
+
 
 -- Gender
 LEFT JOIN stg.prism_choice AS gender
@@ -120,4 +156,10 @@ LEFT JOIN stg.prism_choice AS minority
     AND minority.CHOICE_VALUE = c.ict_visibleminority
 
 WHERE c.ict_clientid IS NOT NULL
-  AND c.statecode = 0;
+  AND c.statecode = 0
+  -- Require a populated, nine-digit SIN with a valid Luhn check digit.
+  AND sin_check.sin IS NOT NULL
+  AND LEN(sin_check.sin) = 9
+  AND sin_check.sin COLLATE Latin1_General_BIN2 NOT LIKE '%[^0-9]%'
+  AND sin_check.sin <> '000000000'
+  AND sin_validation.checksum % 10 = 0;
