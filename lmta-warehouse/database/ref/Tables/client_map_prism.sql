@@ -1,4 +1,4 @@
-CREATE TABLE [ref].[attribute_map] (
+CREATE TABLE [ref].[client_map_prism] (
     [source_system]       VARCHAR (50)  NOT NULL,
     [source_table]        VARCHAR (100) NULL,
     [source_column]       VARCHAR (100) NOT NULL,

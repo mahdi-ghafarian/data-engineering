@@ -6,7 +6,7 @@
 
     Responsibilities:
         - Read validated client records from S1.
-        - Map PRISM codes to ALMP codes using ref.attribute_map.
+        - Map PRISM codes to ALMP codes using ref.client_map_prism.
         - Preserve client identifiers and other prepared fields.
         - Apply ALMP XSD output length limits for downstream reporting.
 
@@ -43,66 +43,50 @@ SELECT c.source_system,
        LEFT(c.sysComment, 100) AS sysComment
 FROM   int.client_prism_s1 AS c
        LEFT OUTER JOIN
-       ref.attribute_map AS gender
-       ON gender.source_system = 'PRISM'
-          AND gender.source_table = 'contact'
-          AND gender.source_column = 'gendercode'
+       ref.client_map_prism AS gender
+       ON gender.source_column = 'gendercode'
           AND gender.source_code = c.gender_code
           AND gender.almp_element = 'gender'
           AND gender.is_active = 1
        LEFT OUTER JOIN
-       ref.attribute_map AS marital
-       ON marital.source_system = 'PRISM'
-          AND marital.source_table = 'contact'
-          AND marital.source_column = 'familystatuscode'
+       ref.client_map_prism AS marital
+       ON marital.source_column = 'familystatuscode'
           AND marital.source_code = c.maritalStatus_code
           AND marital.almp_element = 'maritalStatus'
           AND marital.is_active = 1
        LEFT OUTER JOIN
-       ref.attribute_map AS language
-       ON language.source_system = 'PRISM'
-          AND language.source_table = 'contact'
-          AND language.source_column = 'ict_languageofservices'
+       ref.client_map_prism AS language
+       ON language.source_column = 'ict_languageofservices'
           AND language.source_code = c.languageSpoken_code
           AND language.almp_element = 'languageSpoken'
           AND language.is_active = 1
        LEFT OUTER JOIN
-       ref.attribute_map AS disability
-       ON disability.source_system = 'PRISM'
-          AND disability.source_table = 'contact'
-          AND disability.source_column = 'ict_disability'
+       ref.client_map_prism AS disability
+       ON disability.source_column = 'ict_disability'
           AND disability.source_code = c.disability_code
           AND disability.almp_element = 'disability'
           AND disability.is_active = 1
        LEFT OUTER JOIN
-       ref.attribute_map AS indigenous
-       ON indigenous.source_system = 'PRISM'
-          AND indigenous.source_table = 'contact'
-          AND indigenous.source_column = 'ict_indigenousidentity'
+       ref.client_map_prism AS indigenous
+       ON indigenous.source_column = 'ict_indigenousidentity'
           AND indigenous.source_code = c.indigenousIdentity_code
           AND indigenous.almp_element = 'indigenousIdentity'
           AND indigenous.is_active = 1
        LEFT OUTER JOIN
-       ref.attribute_map AS immigrant
-       ON immigrant.source_system = 'PRISM'
-          AND immigrant.source_table = 'contact'
-          AND immigrant.source_column = 'ict_citizenshipimmigrationstatus'
+       ref.client_map_prism AS immigrant
+       ON immigrant.source_column = 'ict_citizenshipimmigrationstatus'
           AND immigrant.source_code = c.immigrant_code
           AND immigrant.almp_element = 'immigrant'
           AND immigrant.is_active = 1
        LEFT OUTER JOIN
-       ref.attribute_map AS minority
-       ON minority.source_system = 'PRISM'
-          AND minority.source_table = 'contact'
-          AND minority.source_column = 'ict_visibleminority'
+       ref.client_map_prism AS minority
+       ON minority.source_column = 'ict_visibleminority'
           AND minority.source_code = c.visibleMinority_code
           AND minority.almp_element = 'visibleMinority'
           AND minority.is_active = 1
        LEFT OUTER JOIN
-       ref.attribute_map AS province
-       ON province.source_system = 'PRISM'
-          AND province.source_table = 'contact'
-          AND province.source_column = 'address1_stateorprovince'
+       ref.client_map_prism AS province
+       ON province.source_column = 'address1_stateorprovince'
           AND province.source_label = c.province
           AND province.almp_element = 'province'
           AND province.is_active = 1;
