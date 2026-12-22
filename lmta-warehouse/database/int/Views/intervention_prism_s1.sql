@@ -4,6 +4,10 @@ AS
    Retains the existing Client Action Plan and Contract Service Plan source
    transformations and choice labels. Dates are passed through unchanged.
    No synthetic Action Plan grouping, identifiers, or lifecycle fields.
+   GUID lookup columns are named _guid and grouped with corresponding text.
+   Added contract type and service provider text via verified lookup tables.
+   Added verified contract lookup IDs and source provenance.
+   Choice labels grouped to avoid duplicate joins.
 */
 WITH choice_labels AS
 (
@@ -11,8 +15,10 @@ WITH choice_labels AS
            LOWER(TRIM(TABLE_NAME)) AS table_name,
            LOWER(TRIM(COLUMN_NAME)) AS column_name,
            CHOICE_VALUE AS choice_value,
-           LEFT(CHOICE_NAME,500) AS choice_name
+           MAX(LEFT(CHOICE_NAME,500)) AS choice_name
     FROM stg.prism_choice
+    GROUP BY LOWER(TRIM(MODULE_NAME)), LOWER(TRIM(TABLE_NAME)),
+             LOWER(TRIM(COLUMN_NAME)), CHOICE_VALUE
 ),
 intervention_source AS
 (
@@ -21,8 +27,14 @@ intervention_source AS
            LEFT(ap.ict_name,100) AS intervention_id,
            CAST('Career Counselling' AS varchar(500)) AS intervention_title,
            CAST(NULL AS varchar(100)) AS contract_number,
-           CAST(NULL AS varchar(500)) AS contract,
-           CAST(NULL AS varchar(500)) AS subprogram,
+           CAST(NULL AS varchar(500)) AS contract_title,
+           CAST(NULL AS varchar(100)) AS contract_guid,
+           CAST(NULL AS varchar(500)) AS subprogram_type_name,
+           CAST(NULL AS varchar(100)) AS contract_type_guid,
+           CAST(NULL AS varchar(500)) AS contract_type_name,
+           CAST(NULL AS varchar(100)) AS service_provider_guid,
+           CAST(NULL AS varchar(500)) AS service_provider_name,
+           CAST(NULL AS varchar(100)) AS subprogram_type_guid,
            CAST(ap.ict_actionplanstartdate AS date) AS intervention_start_date,
            CAST(ap.ict_closuredate AS date) AS intervention_end_date,
            ap.ict_actionplanstatus AS intervention_status_code,
@@ -50,6 +62,8 @@ intervention_source AS
      AND apr.column_name='ict_closurereason'
      AND apr.choice_value=ap.ict_closurereason
     WHERE NULLIF(TRIM(c.ict_clientid),'') IS NOT NULL
+      AND NULLIF(TRIM(c.ict_sin),'') IS NOT NULL
+      AND TRIM(c.ict_sin) NOT IN ('0', '000000000')
       AND c.statecode=0
       AND ap.ict_actionplanid IS NOT NULL
       AND ap.ict_actionplanstartdate IS NOT NULL
@@ -63,8 +77,14 @@ intervention_source AS
                          NULLIF(TRIM(sub.ict_name),''),
                          NULLIF(TRIM(sp.ict_name),'')),500) AS intervention_title,
            LEFT(ct.pcm_contractnum,100) AS contract_number,
-           LEFT(ct.pcm_name,500) AS contract,
-           LEFT(sub.ict_name,500) AS subprogram,
+           LEFT(ct.pcm_name,500) AS contract_title,
+           LEFT(ct.pcm_contractid,100) AS contract_guid,
+           LEFT(sub.ict_name,500) AS subprogram_type_name,
+           LEFT(ct.pcm_contracttypeid,100) AS contract_type_guid,
+           LEFT(typ.pcm_name,500) AS contract_type_name,
+           LEFT(ct.pcm_account,100) AS service_provider_guid,
+           LEFT(ac.name,500) AS service_provider_name,
+           LEFT(ct.ict_subprogramtype,100) AS subprogram_type_guid,
            CAST(sp.ict_startdate AS date) AS intervention_start_date,
            CAST(sp.ict_closuredate AS date) AS intervention_end_date,
            sp.ict_serviceplanstatus AS intervention_status_code,
@@ -81,6 +101,8 @@ intervention_source AS
     INNER JOIN stg.prism_ctr_ict_client AS cc ON cc.ict_clientid=sp.ict_client
     LEFT JOIN stg.prism_ctr_pcm_contract AS ct ON ct.pcm_contractid=sp.ict_contractid
     LEFT JOIN stg.prism_ctr_ict_subprogram AS sub ON sub.ict_subprogramid=ct.ict_subprogramtype
+    LEFT JOIN stg.prism_ctr_pcm_contracttype AS typ ON typ.pcm_contracttypeid=ct.pcm_contracttypeid
+    LEFT JOIN stg.prism_ctr_account AS ac ON ac.accountid=ct.pcm_account
     LEFT JOIN choice_labels AS sps
       ON sps.module_name='contract' AND sps.table_name='ict_serviceplan'
      AND sps.column_name='ict_serviceplanstatus'
@@ -94,19 +116,34 @@ intervention_source AS
      AND spr.column_name='ict_closurereason'
      AND spr.choice_value=sp.ict_closurereason
     WHERE NULLIF(TRIM(cc.ict_clientidid),'') IS NOT NULL
+      AND EXISTS (
+          SELECT 1
+          FROM stg.prism_clt_contact AS c
+          WHERE TRIM(c.ict_clientid) = TRIM(cc.ict_clientidid)
+            AND c.statecode = 0
+            AND NULLIF(TRIM(c.ict_sin),'') IS NOT NULL
+            AND TRIM(c.ict_sin) NOT IN ('0', '000000000')
+      )
       AND cc.statecode=0
       AND sp.ict_serviceplanid IS NOT NULL
       AND sp.ict_startdate IS NOT NULL
 )
 SELECT
+    CAST('PRISM' AS varchar(50)) AS source_system,
     i.client_id,
     i.intervention_type,
-    i.intervention_guid,
     i.intervention_id,
+    i.intervention_guid,
     i.intervention_title,
     i.contract_number,
-    i.contract,
-    i.subprogram,
+    i.contract_guid,
+    i.contract_title,
+    i.service_provider_guid,
+    i.service_provider_name,
+    i.contract_type_guid,
+    i.contract_type_name,
+    i.subprogram_type_guid,
+    i.subprogram_type_name,
     i.intervention_start_date,
     i.intervention_end_date,
     i.intervention_status_code,
