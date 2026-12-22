@@ -44,6 +44,10 @@ WITH source_rows AS
 /*
   classified:
   ----------------------------------------------------------
+  This stage adds two calculated columns:
+    1. mapped_intervention_code
+    2. valid_end_date
+    
   Maps PRISM interventions to ALMP intervention codes using
   prioritized business rules based on intervention type,
   contract, service provider, and subprogram.
