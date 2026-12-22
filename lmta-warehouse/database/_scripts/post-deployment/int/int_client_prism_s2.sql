@@ -6,7 +6,7 @@
 
     Responsibilities:
         - Read validated client records from S1.
-        - Map PRISM codes to ALMP codes using ref.code_map.
+        - Map PRISM codes to ALMP codes using ref.attribute_map.
         - Preserve client identifiers and other prepared fields.
         - Apply ALMP XSD output length limits for downstream reporting.
 
@@ -43,7 +43,7 @@ SELECT c.source_system,
        LEFT(c.sysComment, 100) AS sysComment
 FROM   int.client_prism_s1 AS c
        LEFT OUTER JOIN
-       ref.code_map AS gender
+       ref.attribute_map AS gender
        ON gender.source_system = 'PRISM'
           AND gender.source_table = 'contact'
           AND gender.source_column = 'gendercode'
@@ -51,7 +51,7 @@ FROM   int.client_prism_s1 AS c
           AND gender.almp_element = 'gender'
           AND gender.is_active = 1
        LEFT OUTER JOIN
-       ref.code_map AS marital
+       ref.attribute_map AS marital
        ON marital.source_system = 'PRISM'
           AND marital.source_table = 'contact'
           AND marital.source_column = 'familystatuscode'
@@ -59,7 +59,7 @@ FROM   int.client_prism_s1 AS c
           AND marital.almp_element = 'maritalStatus'
           AND marital.is_active = 1
        LEFT OUTER JOIN
-       ref.code_map AS language
+       ref.attribute_map AS language
        ON language.source_system = 'PRISM'
           AND language.source_table = 'contact'
           AND language.source_column = 'ict_languageofservices'
@@ -67,7 +67,7 @@ FROM   int.client_prism_s1 AS c
           AND language.almp_element = 'languageSpoken'
           AND language.is_active = 1
        LEFT OUTER JOIN
-       ref.code_map AS disability
+       ref.attribute_map AS disability
        ON disability.source_system = 'PRISM'
           AND disability.source_table = 'contact'
           AND disability.source_column = 'ict_disability'
@@ -75,7 +75,7 @@ FROM   int.client_prism_s1 AS c
           AND disability.almp_element = 'disability'
           AND disability.is_active = 1
        LEFT OUTER JOIN
-       ref.code_map AS indigenous
+       ref.attribute_map AS indigenous
        ON indigenous.source_system = 'PRISM'
           AND indigenous.source_table = 'contact'
           AND indigenous.source_column = 'ict_indigenousidentity'
@@ -83,7 +83,7 @@ FROM   int.client_prism_s1 AS c
           AND indigenous.almp_element = 'indigenousIdentity'
           AND indigenous.is_active = 1
        LEFT OUTER JOIN
-       ref.code_map AS immigrant
+       ref.attribute_map AS immigrant
        ON immigrant.source_system = 'PRISM'
           AND immigrant.source_table = 'contact'
           AND immigrant.source_column = 'ict_citizenshipimmigrationstatus'
@@ -91,7 +91,7 @@ FROM   int.client_prism_s1 AS c
           AND immigrant.almp_element = 'immigrant'
           AND immigrant.is_active = 1
        LEFT OUTER JOIN
-       ref.code_map AS minority
+       ref.attribute_map AS minority
        ON minority.source_system = 'PRISM'
           AND minority.source_table = 'contact'
           AND minority.source_column = 'ict_visibleminority'
@@ -99,7 +99,7 @@ FROM   int.client_prism_s1 AS c
           AND minority.almp_element = 'visibleMinority'
           AND minority.is_active = 1
        LEFT OUTER JOIN
-       ref.code_map AS province
+       ref.attribute_map AS province
        ON province.source_system = 'PRISM'
           AND province.source_table = 'contact'
           AND province.source_column = 'address1_stateorprovince'

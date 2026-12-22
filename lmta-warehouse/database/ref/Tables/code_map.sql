@@ -1,4 +1,4 @@
-CREATE TABLE [ref].[code_map] (
+CREATE TABLE [ref].[attribute_map] (
     [source_system]       VARCHAR (50)  NOT NULL,
     [source_table]        VARCHAR (100) NULL,
     [source_column]       VARCHAR (100) NOT NULL,
