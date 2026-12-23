@@ -24,6 +24,7 @@ intervention_source AS
 (
     SELECT CAST('ict_actionplan' AS varchar(100)) AS intervention_type,
            LEFT(TRIM(c.ict_clientid),100) AS client_id,
+           c.statecode AS client_state_code,
            LEFT(ap.ict_name,100) AS intervention_id,
            CAST('Career Counselling' AS varchar(500)) AS intervention_title,
            CAST(NULL AS varchar(100)) AS contract_number,
@@ -48,9 +49,29 @@ intervention_source AS
            apr.choice_name AS intervention_closure_reason_label,
            LEFT(ap.ict_actionplanid,100) AS intervention_guid,
            CAST(ap.createdon AS date) AS intervention_created_date,
-           CAST(ap.modifiedon AS date) AS intervention_modified_date
+           CAST(ap.modifiedon AS date) AS intervention_modified_date,
+
+            -- Source Eligibility Validation
+            -- ----------------------------------------------------------
+            -- Flag interventions that meet the original source eligibility
+            -- conditions, including valid client information, acceptable SIN,
+            -- active client status, intervention identifier, and start date.
+            -- All records are retained in S1, including those that fail validation.
+            -- S2 uses this flag to exclude ineligible interventions.
+
+           CASE WHEN NULLIF(TRIM(c.ict_clientid),'') IS NOT NULL
+      AND NULLIF(TRIM(c.ict_sin),'') IS NOT NULL
+      AND TRIM(c.ict_sin) NOT IN ('0', '000000000')
+      AND c.statecode=0
+      AND ap.ict_actionplanid IS NOT NULL
+      AND ap.ict_actionplanstartdate IS NOT NULL
+      AND (ap.ict_closuredate IS NULL
+          OR ap.ict_closuredate >= ap.ict_actionplanstartdate
+      )
+      THEN CAST(1 AS int) ELSE CAST(0 AS int) END AS intervention_is_valid
+
     FROM stg.prism_clt_ict_actionplan AS ap
-    INNER JOIN stg.prism_clt_contact AS c ON c.contactid = ap.ict_client
+    LEFT JOIN stg.prism_clt_contact AS c ON c.contactid = ap.ict_client
     LEFT JOIN choice_labels AS aps
       ON aps.module_name='client' AND aps.table_name='ict_actionplan'
      AND aps.column_name='ict_actionplanstatus'
@@ -63,17 +84,13 @@ intervention_source AS
       ON apr.module_name='client' AND apr.table_name='ict_actionplan'
      AND apr.column_name='ict_closurereason'
      AND apr.choice_value=ap.ict_closurereason
-    WHERE NULLIF(TRIM(c.ict_clientid),'') IS NOT NULL
-      AND NULLIF(TRIM(c.ict_sin),'') IS NOT NULL
-      AND TRIM(c.ict_sin) NOT IN ('0', '000000000')
-      AND c.statecode=0
-      AND ap.ict_actionplanid IS NOT NULL
-      AND ap.ict_actionplanstartdate IS NOT NULL
+
 
     UNION ALL
 
     SELECT CAST('ict_serviceplan' AS varchar(100)) AS intervention_type,
            LEFT(TRIM(cc.ict_clientidid),100) AS client_id,
+           cc.statecode AS client_state_code,
            LEFT(sp.ict_name,100) AS intervention_id,
            LEFT(COALESCE(NULLIF(TRIM(ct.pcm_name),''),
                          NULLIF(TRIM(sub.ict_name),''),
@@ -100,9 +117,40 @@ intervention_source AS
            spr.choice_name AS intervention_closure_reason_label,
            LEFT(sp.ict_serviceplanid,100) AS intervention_guid,
            CAST(sp.createdon AS date) AS intervention_created_date,
-           CAST(sp.modifiedon AS date) AS intervention_modified_date
+           CAST(sp.modifiedon AS date) AS intervention_modified_date,
+
+            -- Source Eligibility Validation
+            -- ----------------------------------------------------------
+            -- Flag interventions that meet the original source eligibility
+            -- conditions, including valid client information, acceptable SIN,
+            -- active client status, intervention identifier, and start date.
+            -- All records are retained in S1, including those that fail validation.
+            -- S2 uses this flag to exclude ineligible interventions.
+
+           CASE WHEN NULLIF(TRIM(cc.ict_clientidid),'') IS NOT NULL
+          AND EXISTS (
+          SELECT 1
+          FROM stg.prism_clt_contact AS c
+          WHERE TRIM(c.ict_clientid) = TRIM(cc.ict_clientidid)
+            AND c.statecode = 0
+            AND NULLIF(TRIM(c.ict_sin),'') IS NOT NULL
+            AND TRIM(c.ict_sin) NOT IN ('0', '000000000')
+      )
+      AND cc.statecode=0
+      AND sp.ict_serviceplanid IS NOT NULL
+      AND sp.ict_startdate IS NOT NULL
+      AND ct.ict_startdate IS NOT NULL
+      AND ct.ict_enddate IS NOT NULL
+      AND (sp.ict_closuredate IS NULL
+           OR sp.ict_closuredate >= sp.ict_startdate)
+      AND ct.ict_enddate >= ct.ict_startdate
+      AND sp.ict_startdate <= ct.ict_enddate
+      AND (sp.ict_closuredate IS NULL
+           OR sp.ict_closuredate >= ct.ict_startdate)
+      THEN CAST(1 AS int) ELSE CAST(0 AS int) END AS intervention_is_valid
+
     FROM stg.prism_ctr_ict_serviceplan AS sp
-    INNER JOIN stg.prism_ctr_ict_client AS cc ON cc.ict_clientid=sp.ict_client
+    LEFT JOIN stg.prism_ctr_ict_client AS cc ON cc.ict_clientid=sp.ict_client
     LEFT JOIN stg.prism_ctr_pcm_contract AS ct ON ct.pcm_contractid=sp.ict_contractid
     LEFT JOIN stg.prism_ctr_ict_subprogram AS sub ON sub.ict_subprogramid=ct.ict_subprogramtype
     LEFT JOIN stg.prism_ctr_pcm_contracttype AS typ ON typ.pcm_contracttypeid=ct.pcm_contracttypeid
@@ -119,22 +167,12 @@ intervention_source AS
       ON spr.module_name='contract' AND spr.table_name='ict_serviceplan'
      AND spr.column_name='ict_closurereason'
      AND spr.choice_value=sp.ict_closurereason
-    WHERE NULLIF(TRIM(cc.ict_clientidid),'') IS NOT NULL
-      AND EXISTS (
-          SELECT 1
-          FROM stg.prism_clt_contact AS c
-          WHERE TRIM(c.ict_clientid) = TRIM(cc.ict_clientidid)
-            AND c.statecode = 0
-            AND NULLIF(TRIM(c.ict_sin),'') IS NOT NULL
-            AND TRIM(c.ict_sin) NOT IN ('0', '000000000')
-      )
-      AND cc.statecode=0
-      AND sp.ict_serviceplanid IS NOT NULL
-      AND sp.ict_startdate IS NOT NULL
+
 )
 SELECT
     CAST('PRISM' AS varchar(50)) AS source_system,
     i.client_id,
+    i.client_state_code,
     i.intervention_type,
     i.intervention_id,
     i.intervention_guid,
@@ -148,6 +186,7 @@ SELECT
     i.intervention_response_outcome_code,
     i.intervention_response_outcome_label,
     i.intervention_response_received_date,
+    i.intervention_is_valid,
     i.intervention_created_date,
     i.intervention_modified_date,
     i.service_provider_guid,

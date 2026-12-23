@@ -28,13 +28,13 @@ Notes:
 
 
 /*
-  source_rows:
+  source:
   ----------------------------------------------------------
   Retrieves all intervention records and fields from S1.
   No filtering or transformation is applied at this stage.
  */
 
-WITH source_rows AS
+WITH source AS
 (
     SELECT i.*
     FROM int.intervention_prism_s1 AS i
@@ -163,7 +163,7 @@ classified AS
              THEN s.intervention_end_date
              ELSE NULL
            END AS valid_end_date
-    FROM source_rows AS s
+    FROM source AS s
 )
 
 /*
@@ -251,4 +251,6 @@ SELECT
     c.intervention_response_received_date,
     c.intervention_created_date,
     c.intervention_modified_date
-FROM derived AS c;
+FROM derived AS c
+-- Apply the original S1 source eligibility rules only after S2 transformations.
+WHERE c.is_almp_source_eligible = 1;
