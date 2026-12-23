@@ -150,11 +150,16 @@ classified AS
             Otherwise, return NULL.
             */
            CASE
+             WHEN s.intervention_type = 'ict_serviceplan'
+              AND s.intervention_status_code = 802500003
+              AND s.intervention_start_date IS NOT NULL
+              AND s.contract_end_date >= s.intervention_start_date
+             THEN s.contract_end_date
              WHEN s.intervention_end_date IS NOT NULL
               AND s.intervention_start_date IS NOT NULL
               AND s.intervention_end_date >= s.intervention_start_date
               AND ((s.intervention_type = 'ict_actionplan' AND s.intervention_status_code IN (802500001,802500002))
-                OR (s.intervention_type = 'ict_serviceplan' AND s.intervention_status_code IN (802500001,802500002,802500003)))
+                OR (s.intervention_type = 'ict_serviceplan' AND s.intervention_status_code IN (802500001,802500002)))
              THEN s.intervention_end_date
              ELSE NULL
            END AS valid_end_date
