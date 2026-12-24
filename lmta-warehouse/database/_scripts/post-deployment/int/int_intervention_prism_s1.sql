@@ -119,7 +119,7 @@ intervention_source AS
                WHEN c.statecode IS NULL OR c.statecode <> 0 THEN 'Client is not active'
                WHEN ap.ict_actionplanid IS NULL THEN 'Missing action plan ID'
                WHEN ap.ict_actionplanstartdate IS NULL THEN 'Missing start date'
-               WHEN ap.ict_closuredate IS NOT NULL AND CAST(ap.ict_closuredate AS date) < CAST(ap.ict_actionplanstartdate AS date) THEN 'End date before start date'
+               WHEN ap.ict_closuredate IS NOT NULL AND CAST(ap.ict_closuredate AS date) < CAST(ap.ict_actionplanstartdate AS date) THEN 'Intervention end date before start date'
                ELSE NULL
            END AS intervention_error
 
