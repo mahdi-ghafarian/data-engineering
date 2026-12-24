@@ -1,2 +1,3 @@
 .vscode
-lmta-warehouse/data-analysis/
+lmta-warehouse/python-workspace/data
+lmta-warehouse/python-workspace/.venv
