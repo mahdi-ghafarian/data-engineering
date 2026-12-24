@@ -1,14 +1,38 @@
 CREATE OR ALTER VIEW int.intervention_prism_s1
 AS
-/* Intervention-only PRISM source view.
-   Retains the existing Client Action Plan and Contract Service Plan source
-   transformations and choice labels. Dates are passed through unchanged.
-   No synthetic Action Plan grouping, identifiers, or lifecycle fields.
-   GUID lookup columns are named _guid and grouped with corresponding text.
-   Added contract type and service provider text via verified lookup tables.
-   Added verified contract lookup IDs and source provenance.
-   Choice labels grouped to avoid duplicate joins.
+/*
+==========================================================
+View: int.intervention_prism_s1
+==========================================================
+Purpose:
+    Extract and standardize intervention records from
+    the PRISM Client and Contract modules for LMTA reporting.
+
+Sources:
+    1. Client Action Plans
+    2. Contract Service Plans
+
+Processing:
+    - Combine both sources into a common intervention structure.
+    - Enrich records with client, contract, and reference data.
+    - Preserve source dates without deriving new dates.
+    - Validate client, intervention, and applicable contract data.
+    - Flag source eligibility using intervention_is_valid.
+    - Retain all records, including invalid interventions.
+
+Output:
+    Provides an inclusive PRISM intervention dataset for
+    downstream filtering and transformation in S2.
+==========================================================
 */
+
+
+-- ==========================================================
+-- CTE: choice_labels
+-- ==========================================================
+-- Standardize PRISM choice values and their descriptive labels.
+-- Remove duplicate mappings to prevent duplicate join results.
+-- ==========================================================
 WITH choice_labels AS
 (
     SELECT LOWER(TRIM(MODULE_NAME)) AS module_name,
@@ -20,8 +44,26 @@ WITH choice_labels AS
     GROUP BY LOWER(TRIM(MODULE_NAME)), LOWER(TRIM(TABLE_NAME)),
              LOWER(TRIM(COLUMN_NAME)), CHOICE_VALUE
 ),
+
+-- ==========================================================
+-- CTE: intervention_source
+-- ==========================================================
+-- Combine Client Action Plans and Contract Service Plans into
+-- a common intervention structure.
+-- Enrich records with client, contract, and reference details.
+-- Flag source eligibility without excluding invalid records.
+-- Preserve source dates without deriving new lifecycle dates.
+-- ==========================================================
 intervention_source AS
 (
+    -- ==========================================================
+    -- Client Action Plan Interventions
+    -- ==========================================================
+    -- Extract interventions from the PRISM Client module.
+    -- Join client information and descriptive choice labels.
+    -- Standardize fields and validate source eligibility.
+    -- Retain all records, including invalid interventions.
+    -- ==========================================================
     SELECT CAST('ict_actionplan' AS varchar(100)) AS intervention_type,
            LEFT(TRIM(c.ict_clientid),100) AS client_id,
            c.ict_sin AS client_sin,
@@ -52,6 +94,7 @@ intervention_source AS
            LEFT(ap.ict_actionplanid,100) AS intervention_guid,
            CAST(ap.createdon AS date) AS intervention_created_date,
            CAST(ap.modifiedon AS date) AS intervention_modified_date,
+          
           -- Source Eligibility Validation
           -- ----------------------------------------------------------
           -- Flag interventions that meet the original source eligibility
@@ -85,8 +128,18 @@ intervention_source AS
      AND apr.column_name='ict_closurereason'
      AND apr.choice_value=ap.ict_closurereason
 
+
     UNION ALL
 
+
+    -- ==========================================================
+    -- Contract Service Plan Interventions
+    -- ==========================================================
+    -- Extract interventions from the PRISM Contract module.
+    -- Join client, contract, service provider, and reference data.
+    -- Standardize fields and validate client and date eligibility.
+    -- Retain all records, including invalid interventions.
+    -- ==========================================================
     SELECT CAST('ict_serviceplan' AS varchar(100)) AS intervention_type,
            LEFT(TRIM(c.ict_clientid),100) AS client_id,
            c.ict_sin AS client_sin,
@@ -119,6 +172,7 @@ intervention_source AS
            LEFT(sp.ict_serviceplanid,100) AS intervention_guid,
            CAST(sp.createdon AS date) AS intervention_created_date,
            CAST(sp.modifiedon AS date) AS intervention_modified_date,
+          
           -- Source Eligibility Validation
           -- ----------------------------------------------------------
           -- Flag interventions that meet the original source eligibility
@@ -162,6 +216,14 @@ intervention_source AS
      AND spr.column_name='ict_closurereason'
      AND spr.choice_value=sp.ict_closurereason
 )
+
+-- ==========================================================
+-- Final Output: int.intervention_prism_s1
+-- ==========================================================
+-- Return standardized PRISM intervention records.
+-- Include both valid and invalid interventions for downstream
+-- filtering, transformation, and validation in S2.
+-- ==========================================================
 SELECT
     CAST('PRISM' AS varchar(50)) AS source_system,
     i.client_id,
