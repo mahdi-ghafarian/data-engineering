@@ -28,13 +28,13 @@ Notes:
 
 
 /*
-  source_rows:
+  source:
   ----------------------------------------------------------
   Retrieves all intervention records and fields from S1.
   No filtering or transformation is applied at this stage.
  */
 
-WITH source_rows AS
+WITH source AS
 (
     SELECT i.*
     FROM int.intervention_prism_s1 AS i
@@ -44,6 +44,10 @@ WITH source_rows AS
 /*
   classified:
   ----------------------------------------------------------
+  This stage adds two calculated columns:
+    1. mapped_intervention_code
+    2. valid_end_date
+    
   Maps PRISM interventions to ALMP intervention codes using
   prioritized business rules based on intervention type,
   contract, service provider, and subprogram.
@@ -146,15 +150,20 @@ classified AS
             Otherwise, return NULL.
             */
            CASE
+             WHEN s.intervention_type = 'ict_serviceplan'
+              AND s.intervention_status_code = 802500003
+              AND s.intervention_start_date IS NOT NULL
+              AND s.contract_end_date >= s.intervention_start_date
+             THEN s.contract_end_date
              WHEN s.intervention_end_date IS NOT NULL
               AND s.intervention_start_date IS NOT NULL
               AND s.intervention_end_date >= s.intervention_start_date
               AND ((s.intervention_type = 'ict_actionplan' AND s.intervention_status_code IN (802500001,802500002))
-                OR (s.intervention_type = 'ict_serviceplan' AND s.intervention_status_code IN (802500001,802500002,802500003)))
+                OR (s.intervention_type = 'ict_serviceplan' AND s.intervention_status_code IN (802500001,802500002)))
              THEN s.intervention_end_date
              ELSE NULL
            END AS valid_end_date
-    FROM source_rows AS s
+    FROM source AS s
 )
 
 /*
@@ -205,11 +214,11 @@ classified AS
  */
 
 SELECT
-    CAST(c.source_system AS varchar(50)) AS source_system,
-    c.client_id,
-    c.intervention_type,
-    c.intervention_id AS source_intervention_id,
-    c.intervention_guid,
+    -- CAST(c.source_system AS varchar(50)) AS source_system,
+    -- c.client_id,
+    -- c.intervention_type,
+    -- c.intervention_id AS source_intervention_id,
+    -- c.intervention_guid,
     LEFT(c.intervention_id,30) AS interventionID,
     CAST(c.mapped_intervention_code AS varchar(3)) AS interventionCode,
     c.interventionTitle,
@@ -224,24 +233,24 @@ SELECT
     CAST(2 AS int) AS interventionLanguageOfService,
     c.interventionEssentialSkills,
     CAST(8 AS int) AS interventionCredential,
-    CAST(NULL AS varchar(100)) AS sysComment,
-    c.contract_number,
-    c.contract_title,
-    c.contract_type_guid,
-    c.contract_type_name,
-    c.service_provider_guid,
-    c.service_provider_name,
-    c.subprogram_type_guid,
-    c.subprogram_type_name,
-    c.intervention_status_code,
-    c.intervention_status_label,
-    c.intervention_closure_reason_code,
-    c.intervention_closure_reason_label,
-    c.intervention_response_outcome_code,
-    c.intervention_response_outcome_label,
-    c.intervention_response_received_date,
-    c.intervention_created_date,
-    c.intervention_modified_date
+    CAST(NULL AS varchar(100)) AS sysComment
+    -- c.contract_number,
+    -- c.contract_title,
+    -- c.contract_type_guid,
+    -- c.contract_type_name,
+    -- c.service_provider_guid,
+    -- c.service_provider_name,
+    -- c.subprogram_type_guid,
+    -- c.subprogram_type_name,
+    -- c.intervention_status_code,
+    -- c.intervention_status_label,
+    -- c.intervention_closure_reason_code,
+    -- c.intervention_closure_reason_label,
+    -- c.intervention_response_outcome_code,
+    -- c.intervention_response_outcome_label,
+    -- c.intervention_response_received_date,
+    -- c.intervention_created_date,
+    -- c.intervention_modified_date
 FROM derived AS c;
 GO
 

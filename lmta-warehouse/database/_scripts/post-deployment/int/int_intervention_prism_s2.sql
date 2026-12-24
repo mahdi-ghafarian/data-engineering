@@ -253,4 +253,4 @@ SELECT
     c.intervention_modified_date
 FROM derived AS c
 -- Apply the original S1 source eligibility rules only after S2 transformations.
-WHERE c.is_almp_source_eligible = 1;
+WHERE c.intervention_is_valid = 1;
