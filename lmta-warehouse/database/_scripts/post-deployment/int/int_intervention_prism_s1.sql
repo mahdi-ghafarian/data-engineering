@@ -17,7 +17,7 @@ Processing:
     - Enrich records with client, contract, and reference data.
     - Preserve source dates without deriving new dates.
     - Validate client, intervention, and applicable contract data.
-    - Flag source eligibility using intervention_is_valid.
+    - Flag source eligibility using intervention_valid.
     - Retain all records, including invalid interventions.
 
 Output:
@@ -111,7 +111,17 @@ intervention_source AS
           AND (ap.ict_closuredate IS NULL
               OR CAST(ap.ict_closuredate AS date) >= CAST(ap.ict_actionplanstartdate AS date)
       )
-      THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END AS intervention_is_valid
+      THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END AS intervention_valid,
+           CASE
+               WHEN NULLIF(TRIM(c.ict_clientid),'') IS NULL THEN 'Missing client ID'
+               WHEN NULLIF(TRIM(c.ict_sin),'') IS NULL THEN 'Missing SIN'
+               WHEN TRIM(c.ict_sin) IN ('0', '000000000') THEN 'Invalid SIN'
+               WHEN c.statecode IS NULL OR c.statecode <> 0 THEN 'Client is not active'
+               WHEN ap.ict_actionplanid IS NULL THEN 'Missing action plan ID'
+               WHEN ap.ict_actionplanstartdate IS NULL THEN 'Missing start date'
+               WHEN ap.ict_closuredate IS NOT NULL AND CAST(ap.ict_closuredate AS date) < CAST(ap.ict_actionplanstartdate AS date) THEN 'End date before start date'
+               ELSE NULL
+           END AS intervention_error
 
     FROM stg.prism_clt_ict_actionplan AS ap
     LEFT JOIN stg.prism_clt_contact AS c ON c.contactid = ap.ict_client
@@ -194,7 +204,22 @@ intervention_source AS
               OR CAST(sp.ict_closuredate AS date) >= CAST(sp.ict_startdate AS date))
           AND (sp.ict_closuredate IS NULL
               OR CAST(sp.ict_closuredate AS date) >= CAST(ct.ict_startdate AS date))
-          THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END AS intervention_is_valid
+          THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END AS intervention_valid,
+           CASE
+               WHEN NULLIF(TRIM(c.ict_clientid),'') IS NULL THEN 'Missing client ID'
+               WHEN NULLIF(TRIM(c.ict_sin),'') IS NULL THEN 'Missing SIN'
+               WHEN TRIM(c.ict_sin) IN ('0', '000000000') THEN 'Invalid SIN'
+               WHEN c.statecode IS NULL OR c.statecode <> 0 THEN 'Client is not active'
+               WHEN sp.ict_serviceplanid IS NULL THEN 'Missing service plan ID'
+               WHEN sp.ict_startdate IS NULL THEN 'Missing start date'
+               WHEN ct.ict_startdate IS NULL THEN 'Missing contract start date'
+               WHEN ct.ict_enddate IS NULL THEN 'Missing contract end date'
+               WHEN CAST(ct.ict_enddate AS date) < CAST(ct.ict_startdate AS date) THEN 'Contract end date before start date'
+               WHEN CAST(sp.ict_startdate AS date) > CAST(ct.ict_enddate AS date) THEN 'Intervention starts after contract ends'
+               WHEN sp.ict_closuredate IS NOT NULL AND CAST(sp.ict_closuredate AS date) < CAST(sp.ict_startdate AS date) THEN 'Intervention end date before start date'
+               WHEN sp.ict_closuredate IS NOT NULL AND CAST(sp.ict_closuredate AS date) < CAST(ct.ict_startdate AS date) THEN 'Intervention ends before contract starts'
+               ELSE NULL
+           END AS intervention_error
 
     FROM stg.prism_ctr_ict_serviceplan AS sp
     LEFT JOIN stg.prism_ctr_ict_client AS cc ON cc.ict_clientid=sp.ict_client
@@ -233,7 +258,8 @@ SELECT
     i.intervention_id,
     i.intervention_guid,
     i.intervention_title,
-    i.intervention_is_valid,
+    i.intervention_valid,
+    i.intervention_error,
     i.intervention_state,
     i.intervention_start_date,
     i.intervention_end_date,
